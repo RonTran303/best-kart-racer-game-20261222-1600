@@ -186,6 +186,16 @@ export function updateKart(G, kart, input, dt) {
   kart.y += kart.vy * dt;
   kart.fwdSpeed = fwd;
   kart.speed = Math.hypot(kart.vx, kart.vy);
+  // Chevron boost pads on the racing line give a short, honest shove.
+  if (G.screen === 'race' && track.boostPads) {
+    for (const pad of track.boostPads) {
+      const dx = kart.x - pad.x, dy = kart.y - pad.y;
+      if (dx * dx + dy * dy < 52 * 52) {
+        kart.boost = Math.max(kart.boost, 0.85);
+        break;
+      }
+    }
+  }
   kart.wrongWay = fwd > 60 && (nfx * near.tx + nfy * near.ty) < -0.35;
   if ((kart.boost > 0 || kart.star > 0) && G.fx.flame && Math.random() < 0.7) {
     G.fx.flame(kart.x - nfx * 24, kart.y - nfy * 24,
