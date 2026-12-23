@@ -398,6 +398,13 @@ function setupShot(name) {
     p.driftDir = 1;
     p.driftCharge = 2.05;
     p.driftTier = 2;
+    // Rivals mid-drift at the lower tiers, one shielded, so all three
+    // spark colours and the bubble read in a single frame.
+    G.karts[1].drifting = true;
+    G.karts[1].driftTier = 1;
+    G.karts[6].drifting = true;
+    G.karts[6].driftTier = 0;
+    G.karts[3].shield = 4;
     p.seedsPlanted = 17;
     p.bloomsTaken = 3;
     p.coins = 9;
