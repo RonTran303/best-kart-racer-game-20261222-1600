@@ -6,7 +6,7 @@
 // registered into G.buttons as they are drawn; main.js hit-tests clicks.
 
 import {
-  COUNTS, COUNTS_LINE, TRACKS, RACERS, ITEMS, SURFACES, WEATHERS,
+  COUNTS, COUNTS_LINE, TRACKS, RACERS, ITEMS, SURFACES, WEATHERS, BIOMES,
   CUP_ROUNDS, POINTS, LAPS,
 } from './data.js';
 import { roundRect, drawTrackOutline, shade } from './render.js';
@@ -49,6 +49,72 @@ export function fmtTime(sec) {
   return `${m}:${s.toFixed(2).padStart(5, '0')}`;
 }
 const ordinal = (n) => n + (['th', 'st', 'nd', 'rd'][((n % 100) > 10 && (n % 100) < 14) ? 0 : Math.min(n % 10, 4)] || 'th');
+
+// A pocket top-down kart for menus: wheels, wing, body, helmet, number.
+export function drawMiniKart(ctx, x, y, racer, scale = 0.8, angle = -Math.PI / 2) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = 'rgba(14,30,20,0.30)';
+  ctx.beginPath(); ctx.ellipse(2, 5, 24 * scale, 14 * scale, angle, 0, 7); ctx.fill();
+  ctx.rotate(angle);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = '#171b26';
+  for (const [wx, wy] of [[13, -14], [13, 14], [-13, -15], [-13, 15]]) {
+    roundRect(ctx, wx - 6, wy - 4.5, 12, 9, 3.5);
+    ctx.fill();
+  }
+  ctx.fillStyle = shade(racer.color, -30);
+  roundRect(ctx, -26, -16, 7, 32, 3); ctx.fill(); // rear wing
+  roundRect(ctx, 19, -15, 6, 30, 3); ctx.fill(); // front wing
+  ctx.fillStyle = racer.color;
+  roundRect(ctx, -20, -13, 42, 26, 9); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  roundRect(ctx, -4, -2.8, 25, 5.6, 2.6); ctx.fill();
+  ctx.fillStyle = '#20242e';
+  roundRect(ctx, -13, -9.5, 16, 19, 5); ctx.fill();
+  ctx.fillStyle = racer.helmet;
+  ctx.beginPath(); ctx.arc(-3, 0, 8.2, 0, 7); ctx.fill();
+  ctx.fillStyle = racer.color;
+  roundRect(ctx, -11, -2.2, 15, 4.4, 2); ctx.fill();
+  ctx.fillStyle = '#20242e';
+  roundRect(ctx, 1, -5.6, 6, 11.2, 3); ctx.fill();
+  ctx.restore();
+}
+
+// Title side panels: the 12 items on the left, cup + medals on the right,
+// so the content volume is visible before the first click.
+function drawTitleSidePanels(ctx, G) {
+  panel(ctx, 30, 248, 196, 316, 'rgba(18,22,38,0.62)');
+  text(ctx, `🎁 ${COUNTS.items} ITEMS`, 128, 274, 16, '#ffd32a', 'center');
+  ITEMS.forEach((item, i) => {
+    const x = 62 + (i % 3) * 66, y = 312 + Math.floor(i / 3) * 58;
+    ctx.fillStyle = 'rgba(255,255,255,0.10)';
+    roundRect(ctx, x - 27, y - 24, 54, 48, 10);
+    ctx.fill();
+    text(ctx, item.icon, x, y - 4, item.icon.length > 2 ? 19 : 24, '#fff', 'center');
+    text(ctx, item.name.split(' ')[0], x, y + 15, 10.5, '#cfe0ff', 'center');
+  });
+  text(ctx, 'back of the field', 128, 536, 12, '#9fb4d8', 'center');
+  text(ctx, 'draws the big ones', 128, 552, 12, '#9fb4d8', 'center');
+
+  panel(ctx, G.W - 226, 248, 196, 316, 'rgba(18,22,38,0.62)');
+  text(ctx, `🏆 ${COUNTS.cupRounds}-ROUND CUP`, G.W - 128, 274, 16, '#ffd32a', 'center');
+  const medalRows = [['🥇', 'Gold', '#ffd32a'], ['🥈', 'Silver', '#e8edf8'],
+    ['🥉', 'Bronze', '#e09a5c']];
+  medalRows.forEach(([icon, label, col], i) => {
+    const y = 312 + i * 44;
+    text(ctx, icon, G.W - 196, y, 26, '#fff', 'left');
+    text(ctx, label, G.W - 158, y, 17, col, 'left');
+    text(ctx, `× ${COUNTS.layouts}`, G.W - 52, y, 15, '#9fb4d8', 'right');
+  });
+  text(ctx, `${COUNTS.medals} medals in all`, G.W - 128, 448, 15, '#ffe9a3', 'center');
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(G.W - 206, 470); ctx.lineTo(G.W - 50, 470); ctx.stroke();
+  text(ctx, `${COUNTS.surfaces} surfaces`, G.W - 128, 492, 14.5, '#cfe0ff', 'center');
+  text(ctx, `${COUNTS.weathers} weathers`, G.W - 128, 516, 14.5, '#cfe0ff', 'center');
+  text(ctx, `${COUNTS.corners} named corners`, G.W - 128, 540, 14.5, '#cfe0ff', 'center');
+}
 
 // ---------------------------------------------------------------- title
 export function drawTitle(ctx, G) {
@@ -101,16 +167,20 @@ export function drawTitle(ctx, G) {
   text(ctx, racer.name === 'YOU' ? 'You (red kart)' : racer.name, 548, 276, 22, '#fff', 'left');
   button(G, ctx, 742, 258, 44, 34, '◀', 'racer-prev', { ghost: true, size: 16 });
   button(G, ctx, 796, 258, 44, 34, '▶', 'racer-next', { ghost: true, size: 16 });
-  // Roster dots: all 16 racers
+  // Roster strip: all 16 racers as little karts, the picked one ringed.
   RACERS.forEach((r, i) => {
-    const x = G.W / 2 - 15 * 17 + i * 34;
-    ctx.fillStyle = r.color;
-    ctx.beginPath(); ctx.arc(x, 330, i === G.playerRacer ? 13 : 10, 0, 7); ctx.fill();
-    ctx.strokeStyle = i === G.playerRacer ? '#ffd32a' : 'rgba(255,255,255,0.6)';
-    ctx.lineWidth = i === G.playerRacer ? 3.5 : 1.5;
-    ctx.stroke();
+    const x = G.W / 2 - 15 * 25 + i * 50;
+    if (i === G.playerRacer) {
+      ctx.fillStyle = 'rgba(255,211,42,0.30)';
+      ctx.beginPath(); ctx.arc(x, 332, 25, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#ffd32a';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(x, 332, 25, 0, 7); ctx.stroke();
+    }
+    drawMiniKart(ctx, x, 332, r, i === G.playerRacer ? 0.92 : 0.78);
   });
-  text(ctx, `${COUNTS.racers} racers on every grid`, G.W / 2, 358, 15, 'rgba(255,255,255,0.9)', 'center');
+  text(ctx, `${COUNTS.racers} racers on every grid`, G.W / 2, 366, 15, 'rgba(255,255,255,0.9)', 'center');
+  drawTitleSidePanels(ctx, G);
   // Menu buttons
   button(G, ctx, 440, 386, 400, 58, `🏆  GRAND CUP · ${COUNTS.cupRounds} ROUNDS`, 'cup');
   button(G, ctx, 440, 456, 400, 58, '🏁  SINGLE RACE', 'single', { color: '#2e9e5b' });
@@ -140,13 +210,47 @@ export function drawAtlas(ctx, G) {
     const y = y0 + Math.floor(i / cols) * (cardH + gap);
     const hover = G.mouse.x >= x && G.mouse.x <= x + cardW && G.mouse.y >= y && G.mouse.y <= y + cardH;
     panel(ctx, x, y, cardW, cardH, hover ? 'rgba(70,86,140,0.95)' : 'rgba(38,46,72,0.95)', 12);
+    // Biome colour wash behind the outline so cards read at a glance.
+    const biome = BIOMES[def.biome];
+    ctx.save();
+    roundRect(ctx, x + 5, y + 5, cardW - 10, 66, 9);
+    ctx.clip();
+    ctx.fillStyle = biome.ground;
+    ctx.fillRect(x + 5, y + 5, cardW - 10, 66);
+    ctx.fillStyle = biome.ground2;
+    for (let tx = 0; tx < 4; tx++) for (let ty = 0; ty < 2; ty++) {
+      if ((tx + ty) % 2 === 0) {
+        ctx.fillRect(x + 5 + tx * (cardW / 4), y + 5 + ty * 33, cardW / 4, 33);
+      }
+    }
+    ctx.fillStyle = biome.tree;
+    for (const [dx, dy, dr] of [[18, 16, 8], [cardW - 20, 14, 9],
+      [26, 56, 7], [cardW - 28, 58, 8], [cardW / 2 + 52, 12, 6]]) {
+      ctx.beginPath(); ctx.arc(x + dx, y + dy, dr, 0, 7); ctx.fill();
+      ctx.fillStyle = biome.accent;
+      ctx.beginPath(); ctx.arc(x + dx - 2, y + dy - 2, 2.4, 0, 7); ctx.fill();
+      ctx.fillStyle = biome.tree;
+    }
+    ctx.restore();
     drawTrackOutline(ctx, atlasCache[i], x + cardW / 2, y + 40, cardW - 40, 64,
-      { lineWidth: 6 });
+      { lineWidth: 7, road: 'rgba(32,38,58,0.88)', center: 'rgba(255,255,255,0.95)' });
     text(ctx, def.name, x + cardW / 2, y + 84, 14, '#fff', 'center');
     text(ctx, `${SURFACES[def.surface].name} · ${WEATHERS[def.weather].name}`,
       x + cardW / 2, y + 103, 12, '#9fb4d8', 'center');
-    text(ctx, `${def.corners} corners${def.shortcut ? ' · dirt shortcut' : ''}`,
-      x + cardW / 2, y + 119, 12, '#7bed9f', 'center');
+    text(ctx, `${def.corners} corners${def.shortcut ? ' · ⛏ shortcut' : ''}`,
+      x + cardW / 2 - 20, y + 119, 12, '#7bed9f', 'center');
+    // Gold / silver / bronze waiting on this layout.
+    ['#ffd32a', '#e8edf8', '#e09a5c'].forEach((col, m) => {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(x + cardW - 42 + m * 15, y + 119, 5.5, 0, 7);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(x + cardW - 42 + m * 15, y + 119, 5.5, 0, 7);
+      ctx.stroke();
+    });
     G.buttons.push({ x, y, w: cardW, h: cardH, action: 'atlas-race:' + i });
   });
   button(G, ctx, 44, 668, 170, 42, '←  BACK', 'title', { ghost: true, size: 17 });
@@ -224,27 +328,31 @@ export function drawRaceHud(ctx, G) {
   }
   text(ctx, `${SURFACES[G.track.def.surface].name} · ${WEATHERS[G.track.def.weather].name}`,
     G.W - 128, 196, 13.5, '#9fb4d8', 'center');
-  // Tower: top 8 plus the player if below
+  // Tower: the full 16-kart field in two compact columns of eight, so
+  // every rival is accounted for without covering the road.
   const ranked = G.ranked;
-  const tower = ranked.slice(0, 8);
-  if (p.position > 8) tower.push(p);
-  panel(ctx, G.W - 238, 222, 220, 30 + tower.length * 25);
-  text(ctx, 'POSITIONS', G.W - 220, 240, 14, '#9fb4d8', 'left');
-  tower.forEach((kart, i) => {
-    const y = 266 + i * 25;
+  panel(ctx, G.W - 238, 222, 220, 30 + 8 * 24);
+  text(ctx, `POSITIONS · ${COUNTS.racers} KARTS`, G.W - 220, 240, 13.5, '#9fb4d8', 'left');
+  ranked.forEach((kart, i) => {
+    const col = Math.floor(i / 8), row = i % 8;
+    const x = G.W - 230 + col * 108;
+    const y = 264 + row * 24;
     if (kart.isPlayer) {
-      ctx.fillStyle = 'rgba(255,211,42,0.22)';
-      roundRect(ctx, G.W - 230, y - 11, 204, 22, 6);
+      ctx.fillStyle = 'rgba(255,211,42,0.25)';
+      roundRect(ctx, x - 2, y - 11, 104, 22, 6);
+      ctx.fill();
+    } else if (row % 2 === 0) {
+      ctx.fillStyle = 'rgba(255,255,255,0.05)';
+      roundRect(ctx, x - 2, y - 11, 104, 22, 6);
       ctx.fill();
     }
     ctx.fillStyle = kart.racer.color;
-    ctx.beginPath(); ctx.arc(G.W - 212, y, 7, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + 8, y, 6.5, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(x + 8, y, 6.5, 0, 7); ctx.stroke();
     text(ctx, `${kart.position}. ${kart.isPlayer ? 'YOU' : kart.racer.name}`,
-      G.W - 198, y, 15.5, kart.isPlayer ? '#ffd32a' : '#e8edf8', 'left');
-    const gap = kart.isPlayer ? '' :
-      (kart.progress > p.progress ? '+' : '') +
-      ((kart.progress - p.progress) / 480).toFixed(1) + 's';
-    text(ctx, gap, G.W - 34, y, 13, '#9fb4d8', 'right');
+      x + 19, y, 14, kart.isPlayer ? '#ffd32a' : '#e8edf8', 'left');
   });
   // Bottom-left: item slot + seed/bloom/coin counters
   panel(ctx, 18, G.H - 142, 300, 124);
@@ -353,10 +461,7 @@ export function drawResults(ctx, G) {
     roundRect(ctx, x, baseY - h, 150, h, 8);
     ctx.fill();
     text(ctx, String(kart.position), x + 75, baseY - h / 2, 44, '#20242e', 'center');
-    ctx.fillStyle = kart.racer.color;
-    ctx.beginPath(); ctx.arc(x + 75, baseY - h - 34, 24, 0, 7); ctx.fill();
-    ctx.fillStyle = kart.racer.helmet;
-    ctx.beginPath(); ctx.arc(x + 75, baseY - h - 34, 14, 0, 7); ctx.fill();
+    drawMiniKart(ctx, x + 75, baseY - h - 36, kart.racer, 1.15);
     text(ctx, kart.isPlayer ? 'YOU' : kart.racer.name, x + 75, baseY + 24, 19, '#fff', 'center');
   });
   if (G.medalEarned) {
