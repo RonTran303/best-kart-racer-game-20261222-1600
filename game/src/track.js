@@ -73,6 +73,11 @@ export function buildTrack(trackIdx, reverse) {
   track.shortcut = def.shortcut ? buildShortcut(track) : null;
   track.scenery = buildScenery(track);
   track.surfacePatches = buildPatches(track);
+  // Six chevron boost pads on the racing line, spaced around the lap.
+  track.boostPads = [0.07, 0.24, 0.41, 0.58, 0.75, 0.92].map((f) => {
+    const p = pointAt(track, f * track.length);
+    return { x: p.x, y: p.y, angle: Math.atan2(p.ty, p.tx) };
+  });
   return track;
 }
 
@@ -136,19 +141,19 @@ function buildScenery(track) {
   const items = [];
   const { minX, minY, maxX, maxY } = track.bounds;
   const kindsByBiome = {
-    meadow: ['tree', 'flower', 'tree', 'rock'],
-    forest: ['pine', 'pine', 'tree', 'rock'],
-    harbor: ['palm', 'water', 'rock', 'lamp'],
-    snow: ['pine', 'snowman', 'rock', 'pine'],
-    lava: ['rock', 'lava', 'rock', 'crystal'],
-    desert: ['cactus', 'rock', 'dune', 'cactus'],
-    city: ['lamp', 'building', 'tree', 'lamp'],
-    swamp: ['tree', 'water', 'reed', 'rock'],
-    alpine: ['pine', 'rock', 'pine', 'crystal'],
+    meadow: ['tree', 'flower', 'tree', 'bush', 'tent', 'house', 'flag', 'rock'],
+    forest: ['pine', 'pine', 'tree', 'bush', 'tent', 'flag', 'rock'],
+    harbor: ['palm', 'water', 'tent', 'flag', 'lamp', 'house', 'rock'],
+    snow: ['pine', 'snowman', 'rock', 'pine', 'tent', 'flag'],
+    lava: ['rock', 'lava', 'rock', 'crystal', 'flag', 'tires'],
+    desert: ['cactus', 'rock', 'dune', 'cactus', 'tent', 'flag'],
+    city: ['lamp', 'building', 'tree', 'house', 'billboard', 'tires', 'lamp'],
+    swamp: ['tree', 'water', 'reed', 'bush', 'flag', 'rock'],
+    alpine: ['pine', 'rock', 'pine', 'crystal', 'tent', 'flag', 'grandstand'],
   };
   const kinds = kindsByBiome[track.def.biome] || ['tree', 'rock'];
   let tries = 0;
-  while (items.length < 240 && tries < 4000) {
+  while (items.length < 520 && tries < 9000) {
     tries++;
     const x = minX - 500 + rand() * (maxX - minX + 1000);
     const y = minY - 500 + rand() * (maxY - minY + 1000);
@@ -163,6 +168,34 @@ function buildScenery(track) {
     items.push({
       x, y, kind: kinds[Math.floor(rand() * kinds.length)],
       size: 16 + rand() * 30, hue: rand(),
+    });
+  }
+  // Trackside dressing hugging the ribbon so every camera frame reads as a
+  // race venue: tyre stacks and flags close in, tents / grandstands /
+  // billboards a little further out, alternating sides around the lap.
+  const propCycle = ['tires', 'flag', 'grandstand', 'tires', 'tent',
+    'flag', 'billboard', 'tires', 'house', 'flag'];
+  const step = 340;
+  for (let s = 260, n = 0; s < track.length - 120; s += step, n++) {
+    const p = pointAt(track, s);
+    const side = n % 2 ? 1 : -1;
+    const kind = propCycle[n % propCycle.length];
+    const far = kind === 'grandstand' || kind === 'house' || kind === 'billboard';
+    const off = side * (HALF_W + (far ? 118 : 58) + rand() * 26);
+    const x = p.x + p.nx * off, y = p.y + p.ny * off;
+    // Skip if another leg of the circuit passes through the prop.
+    let dMin = 1e9;
+    for (let i = 0; i < SAMPLES; i += 6) {
+      const q = track.pts[i];
+      const d = (q.x - x) * (q.x - x) + (q.y - y) * (q.y - y);
+      if (d < dMin) dMin = d;
+    }
+    if (Math.sqrt(dMin) < HALF_W + 34) continue;
+    items.push({
+      x, y, kind, hue: rand(),
+      size: kind === 'grandstand' ? 54 : kind === 'billboard' ? 40
+        : kind === 'house' ? 38 : kind === 'tent' ? 34 : 24 + rand() * 10,
+      angle: Math.atan2(p.ty, p.tx),
     });
   }
   return items;
